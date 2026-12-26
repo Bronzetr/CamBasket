@@ -1,0 +1,112 @@
+PROJECT HANDOFF — Webcam Basketball (Masaüstü Demo)
+1. Proje Özeti ve Hedef
+Konsept: Birinci şahıs (FPS) bakış açısıyla, gün batımı atmosferinde açık hava basketbol sahasında geçen; oyuncunun webcam üzerinden kol kaldırma ve bilek kırpma (wrist flick) hareketiyle gerçek zamanlı şut attığı, tek başına oynanabilir masaüstü oyun demosu.
+Dağıtım Hedefi: Windows 64-bit indirilebilir standalone paket (.zip içinde .exe). Karşı tarafta Python, CUDA veya harici kurulum gerektirmeden tek tıkla çalışacak; itch.io üzerinden ücretsiz paylaşılabilecek.
+Maliyet Hedefi: 0 TL (tamamen ücretsiz motor, eklenti, dokular ve dağıtım).
+2. Teknoloji Yığını (Önerilen Mimari)
+
+Neden Godot yerine Unity seçildi? İndirilebilir masaüstü dağıtımda webcam poz/el takibini (MediaPipe) Python bağımlılığı olmadan tek bir temiz .exe paketine gömmek Unity'de hazır native C++ eklentisi sayesinde çok daha sorunsuz. Ayrıca URP ile gün batımı ışıklandırması, bloom ve cam panya yansıması çok hızlı elde edilir. (Eğer Godot 4 tercih edersen başlamadan söylemen yeterli, mimariyi Godot'ya çeviririz.)
+
+Katman	Araç / Kütüphane	Maliyet	Görevi
+Oyun Motoru	Unity 6 LTS (6000.0.x) — Universal 3D (URP)	0 TL (Personal)	3D sahne, ışık/post-processing, PhysX fizik, Windows .exe build
+Dil	C#	0 TL	Oyun mantığı, şut durum makinesi, kamera/MediaPipe köprüsü
+Webcam & Poz/El Takibi	homuler/MediaPipeUnityPlugin (Hazır derlenmiş Release)	0 TL	Native C++ MediaPipe PoseLandmarker (opsiyonel HandLandmarker)
+3D Düzenleme (Opsiyonel)	Blender 4.x	0 TL	Hazır 3D modelleri temizleme, el/pota ufak düzenlemeleri
+Gökyüzü & PBR Dokular	Poly Haven / AmbientCG (CC0)	0 TL	Gün batımı HDRI, asfalt zemin, deri top, cam panya dokuları
+Ses Efektleri	Freesound / Kenney (CC0)	0 TL	File (swish), çember, panya, top sekme, açık hava ambiyansı
+Paylaşım	itch.io	0 TL	Windows .zip barındırma ve demo sayfası
+3. Senin Yapacağın Ön Kurulum Adımları
+Unity Hub & Unity 6 LTS Kurulumu:
+Unity Hub kur.
+Unity 6 LTS (6000.0.x) sürümünü yükle. Kurulum ekranında Windows Build Support (IL2CPP veya Mono) seçeneğinin işaretli olduğundan emin ol (VS Code veya Visual Studio Community C# için seçilebilir).
+Proje Klasörünü Oluşturma (Önemli Kural):
+Klasör yolunda Türkçe karakter (ç, ğ, ı, ö, ş, ü) ve boşluk OLMAMALI. (Native MediaPipe DLL'leri boşluklu/Türkçe yollarda sorun çıkarabiliyor.)
+Örnek temiz yol: C:\Projects\WebcamBasketball
+Unity Hub → New Project → Template: Universal 3D (URP) → Project Name: WebcamBasketball → Location: C:\Projects
+MediaPipe Eklentisi İçin Not (Şimdi Derleme Yapma!):
+homuler/MediaPipeUnityPlugin reposunu kaynaktan (Bazel ile) derlemeye çalışma — Windows'ta çok zaman alır.
+Başladığımızda GitHub Releases sayfasından hazır derlenmiş paketini (.tgz / .unitypackage) birlikte indirip ekleyeceğiz.
+Git (Tavsiye):
+Proje klasöründe git init yapıp standart bir Unity .gitignore koyacağız (Library/, Temp/, Obj/, Builds/ hariç tutulacak).
+Test İçin Webcam:
+Bilgisayarında çalışan bir webcam (veya telefon kamerasını webcam yapan ücretsiz bir uygulama) hazır olsun. (Not: Geliştirme sırasında webcam olmadan da test edebilmek için klavye/fare yedek kontrolü ekleyeceğiz.)
+4. Hedef Klasör Yapısı
+text
+WebcamBasketball/
+├── PROJECT_HANDOFF.md
+├── .gitignore
+├── Builds/                         (Git'te yok — Windows export buraya)
+└── Assets/
+    ├── _Project/
+    │   ├── Art/
+    │   │   ├── Materials/          (Asphalt, BallLeather, GlassBackboard, RimMetal, Net)
+    │   │   ├── Models/             (Court, Hoop, Basketball, FirstPersonHands, EnvProps)
+    │   │   ├── Skyboxes/           (Sunset_HDRI)
+    │   │   └── Textures/
+    │   ├── Audio/                  (Swish, RimClank, BackboardHit, Bounce, Ambient)
+    │   ├── Prefabs/                (Basketball.prefab, HoopAssembly.prefab, CourtEnv.prefab)
+    │   ├── Scenes/
+    │   │   ├── 01_MainMenu.unity
+    │   │   └── 02_SunsetCourt.unity
+    │   ├── Scripts/
+    │   │   ├── Input/              (IShotInputSource, MouseFallbackInput, MediaPipeShotInput)
+    │   │   ├── Vision/             (WebcamFeedService, PoseTracker, OneEuroFilter, ShotGestureDetector)
+    │   │   ├── Gameplay/           (BallLauncher, BasketballPhysics, HoopScoreDetector, FirstPersonHandsController, GameManager)
+    │   │   ├── Audio/              (CourtAudioManager)
+    │   │   └── UI/                 (HUDController, PowerArcMeter, WebcamPipView, CalibrationPanel)
+    │   └── Settings/               (URP_Renderer, PostProcessVolume_Sunset)
+    └── Plugins/                    (MediaPipeUnityPlugin native DLL'leri)
+5. Teknik Mimari ve Kritik Mühendislik Kararları
+A. Veri Akışı (Pipeline)
+text
+Webcam (30-60 FPS)
+  → MediaPipe PoseLandmarker (Omuz, Dirsek, Bilek, El noktaları)
+  → One-Euro Filter (Kamera titremesini gecikmesiz yumuşatma)
+  → ShotGestureDetector (Durum Makinesi: IDLE → AIMING → RELEASE)
+  → Ballistic Shot Mapper (Ham hızı gerçekçi şut yayına + hafif nişan yardımına eşleme)
+  → Unity PhysX Rigidbody (Top uçuşu, panya/çember çarpışması, file tepkisi)
+B. Şut Durum Makinesi (State Machine)
+IDLE: Top oyuncunun birinci şahıs ellerinde. Kollar aşağıda.
+AIMING / CHARGING: Atış bileği omuz hizasının üstüne çıktığında aktifleşir.
+Ekrandaki birinci şahıs eller + top yukarı kalkar.
+Sağdaki yay şeklindeki güç/açı barı dinamik güncellenir.
+RELEASE: Dirsek hızla açılıp bilek yukarı/ileri kırıldığında (wrist flick) ve hız eşiği geçildiğinde tetiklenir.
+Çift tetiklemeyi önlemek için cooldown uygulanır.
+FLIGHT: Top serbest fizikle uçar; skor veya kaçırma takip edilir.
+RESET: Basket/kaçırma sonucu gösterilir (örn. 2/5, SWISH!), ~1.5–2 saniye sonra yeni top ellere gelir.
+C. Baştan Bilinmesi Gereken 5 Kritik Tuzak (Gotcha)
+Çember Collider Tuzağı: Pota çemberine tek bir katı silindir/mesh collider koyarsan top içinden geçemez. Çember çarpışması, halka boyunca dizilmiş 12–16 adet küçük kapsül/kutu collider ile oluşturulacak.
+Gerçek Basket Tespiti: Tek bir trigger koyarsan alttan seken top da sayı sayılır. İki aşamalı tetikleyici (TopTrigger → ardından BottomTrigger) kullanılacak.
+2D Kamera Derinlik (Z) Eksikliği: Standart webcam derinliği net ölçemez. Ham hızı doğrudan fiziğe verirsen top ya çok kısa düşer ya sahadan uçar. Bunun yerine algılanan hız/açı kalibre edilmiş balistik aralığa map edilecek ve iyi form gösteren şutlara çok hafif aim-assist uygulanacak.
+Input Soyutlaması (IShotInputSource): Webcam/MediaPipe bağlanmadan önce tüm oyun, fizik ve grafikler fare/klavye yedek kontrolüyle geliştirilip test edilebilir olacak.
+Webcam Aynalama & Koordinat Dönüşümü: Kullanıcı kendini aynada gibi görmeli (yatay flip); MediaPipe'ın (0..1) ekran koordinatlarında Y ekseni Unity'ye göre terstir (1 - y), bu dönüşüm tek bir yerde merkezileştirilecek.
+6. Aşamalı Geliştirme Planı (Milestones)
+Faz 1 — Oynanabilir 3D Çekirdek & Gün Batımı Sahası (Webcam'siz)
+URP sahnesi, gün batımı HDRI skybox, yönlü güneş ışığı, ACES Tone Mapping + Bloom.
+Açık hava saha zemini, pota (cam panya, halka collider'lı çember, görsel file), arka plan silueti.
+Top fiziği, iki aşamalı skor algılama, 5 şutluk seri döngüsü (0/5 → 5/5).
+Klavye/fare yedek kontrolüyle tam oynanabilir + sağdaki güç/yay HUD'ı.
+Faz 2 — Webcam & MediaPipe Şut Takibi
+MediaPipeUnityPlugin entegrasyonu ve canlı kamera testi.
+Sol altta açılıp kapatılabilir Webcam PIP + iskelet çizimi (omuz-dirsek-bilek-el) ve durum etiketi (HAND TRACKING / RELEASE).
+One-Euro filtre + ShotGestureDetector (kol kaldırma & bilek kırpma) + kısa bir kalibrasyon akışı (sağ/sol el seçimi, kamera mesafesi uyarısı).
+Birinci şahıs 3D ellerin oyuncunun kol yüksekliğine ve şut bırakışına canlı tepki vermesi.
+Faz 3 — Görsel Cila & Oyun Hissi ("Juice")
+PBR materyaller (pütürlü deri top, yarı saydam yansımalı cam panya, hafif parlayan asfalt zemin).
+File hareketi (Cloth veya yaylı kemik tepkisi), top uçuş izi (trail renderer), SWISH! / CLEAN! geri bildirimleri.
+Ses efektleri (file, çember, panya, zemin sekme, gün batımı dış ortam sesi).
+Temiz ana menü (Oyun Modu: 5'li Seri / Serbest Atış, Kamera Seçimi, Hassasiyet Ayarı).
+Faz 4 — Paketleme ve Paylaşım
+Windows x64 Standalone build optimizasyonu ve gereksiz varlık temizliği.
+Temiz bir ortamda (Unity/Python olmadan) tek tık .exe çalışma ve kamera izin testi.
+.zip paketleme + itch.io yayın rehberi (SmartScreen notu ve kamera gereksinimi açıklamasıyla).
+7. Başlamaya Hazır Kontrol Listesi
+
+Kurulumu yaptığında şunlar tamamsa direkt Faz 1'e geçiyoruz:
+
+ Unity Hub + Unity 6 LTS (URP) kuruldu
+ Boşluksuz/Türkçe karaktersiz yolda yeni Universal 3D (URP) projesi açıldı (örn. C:\Projects\WebcamBasketball)
+ Bu doküman klasöre PROJECT_HANDOFF.md olarak kaydedildi
+ Proje klasörü çalışma alanı (workspace) olarak açıldı
+
+Hazır olduğunda sadece klasörün hazır olduğunu yaz — önce kurulumu hızlıca doğrulayıp Faz 1'i inşa etmeye başlayalım.

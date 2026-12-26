@@ -1,0 +1,38 @@
+{
+  "street_lamp": {
+    "id": "street_lamp_01",
+    "includeCount": 4
+  },
+  "sand": {
+    "id": "coast_sand_01",
+    "ext": {
+      "diff": "jpg",
+      "nor": "jpg",
+      "rough": "jpg"
+    }
+  },
+  "painted_wood": {
+    "id": "blue_painted_planks",
+    "ext": {
+      "diff": "jpg",
+      "nor": "jpg",
+      "rough": "jpg"
+    }
+  },
+  "corrugated": {
+    "id": "corrugated_iron",
+    "ext": {
+      "diff": "jpg",
+      "nor": "jpg",
+      "rough": "jpg"
+    }
+  },
+  "palm_bark": {
+    "id": "palm_tree_bark",
+    "ext": {
+      "diff": "jpg",
+      "nor": "jpg",
+      "rough": "jpg"
+    }
+  }
+}
